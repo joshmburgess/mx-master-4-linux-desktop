@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Shapes
 
-// One ring segment: a filled annular wedge (Shape + PathAngleArc) plus an
-// icon and label positioned at its angular center. Highlight is animated.
+// One ring segment: a hairline annular wedge. The wedge is transparent at rest
+// and fills with a low-alpha accent only when highlighted, so the ring reads as
+// thin geometry rather than a stack of dark slabs. Icon and label sit at the
+// angular centre, brightening on highlight.
 Item {
     id: seg
     anchors.fill: parent
@@ -18,33 +20,32 @@ Item {
     property string label: ""
     property string iconName: ""
 
-    // Color scheme (translucent, looks clean on transparent bg).
-    readonly property color baseColor: Qt.rgba(0.12, 0.13, 0.18, 0.82)
-    readonly property color hiColor: Qt.rgba(0.20, 0.55, 0.95, 0.92)
+    // Accent (single colour) plus neutral fills. Everything else is alpha on
+    // top of the backdrop disc drawn by RadialMenu.
+    readonly property color accent: Qt.rgba(0.35, 0.65, 1.0, 1.0)
+    readonly property color restFill: "transparent"
+    readonly property color hiFill: Qt.rgba(0.35, 0.65, 1.0, 0.13)
 
     // Mid-angle of this wedge, used to place the icon/label.
     readonly property real midDeg: startAngle + sweep / 2
     readonly property real midRad: midDeg * Math.PI / 180.0
-    readonly property real labelRadius: (innerRadius + outerRadius) / 2
+    readonly property real labelRadius: (innerRadius + outerRadius) / 2 - 6
 
+    // --- wedge body -------------------------------------------------------
     Shape {
         anchors.fill: parent
         asynchronous: false
-        preferredRendererType: Shape.GeometryRenderer
 
         ShapePath {
             id: wedge
-            fillColor: seg.highlighted ? seg.hiColor : seg.baseColor
-            strokeColor: Qt.rgba(1, 1, 1, seg.highlighted ? 0.85 : 0.18)
-            strokeWidth: seg.highlighted ? 2.5 : 1.0
-            capStyle: ShapePath.RoundCap
+            fillColor: seg.highlighted ? seg.hiFill : seg.restFill
+            strokeColor: Qt.rgba(1, 1, 1, 0.05)
+            strokeWidth: 1
             joinStyle: ShapePath.RoundJoin
 
-            // Outer arc start point.
             startX: seg.centerX + seg.outerRadius * Math.cos(seg.startAngle * Math.PI / 180)
             startY: seg.centerY + seg.outerRadius * Math.sin(seg.startAngle * Math.PI / 180)
 
-            // Outer arc sweep.
             PathAngleArc {
                 centerX: seg.centerX
                 centerY: seg.centerY
@@ -53,12 +54,10 @@ Item {
                 startAngle: seg.startAngle
                 sweepAngle: seg.sweep
             }
-            // Line in to the inner radius at the end angle.
             PathLine {
                 x: seg.centerX + seg.innerRadius * Math.cos((seg.startAngle + seg.sweep) * Math.PI / 180)
                 y: seg.centerY + seg.innerRadius * Math.sin((seg.startAngle + seg.sweep) * Math.PI / 180)
             }
-            // Inner arc back the other way.
             PathAngleArc {
                 centerX: seg.centerX
                 centerY: seg.centerY
@@ -67,43 +66,74 @@ Item {
                 startAngle: seg.startAngle + seg.sweep
                 sweepAngle: -seg.sweep
             }
-            // Close back to the start.
             PathLine {
                 x: seg.centerX + seg.outerRadius * Math.cos(seg.startAngle * Math.PI / 180)
                 y: seg.centerY + seg.outerRadius * Math.sin(seg.startAngle * Math.PI / 180)
             }
 
-            Behavior on fillColor { ColorAnimation { duration: 120 } }
-            Behavior on strokeWidth { NumberAnimation { duration: 120 } }
+            Behavior on fillColor { ColorAnimation { duration: 110 } }
         }
     }
 
-    // Icon + label at the wedge mid-angle.
+    // --- accent outer arc (highlight only) --------------------------------
+    Shape {
+        anchors.fill: parent
+        asynchronous: false
+        visible: seg.highlighted
+        opacity: seg.highlighted ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 110 } }
+
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: seg.accent
+            strokeWidth: 3
+            capStyle: ShapePath.RoundCap
+
+            startX: seg.centerX + seg.outerRadius * Math.cos((seg.startAngle + 2) * Math.PI / 180)
+            startY: seg.centerY + seg.outerRadius * Math.sin((seg.startAngle + 2) * Math.PI / 180)
+
+            PathAngleArc {
+                centerX: seg.centerX
+                centerY: seg.centerY
+                radiusX: seg.outerRadius
+                radiusY: seg.outerRadius
+                startAngle: seg.startAngle + 2
+                sweepAngle: seg.sweep - 4
+            }
+        }
+    }
+
+    // --- icon + label -----------------------------------------------------
     Column {
-        spacing: 4
-        width: 96
+        spacing: 8
+        width: 104
         x: seg.centerX + seg.labelRadius * Math.cos(seg.midRad) - width / 2
         y: seg.centerY + seg.labelRadius * Math.sin(seg.midRad) - height / 2
-        scale: seg.highlighted ? 1.12 : 1.0
-        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutBack } }
 
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 40; height: 40
+            width: 30
+            height: 30
             fillMode: Image.PreserveAspectFit
-            // Theme icon by name; missing icons resolve to nothing (no crash).
+            smooth: true
+            opacity: seg.highlighted ? 1.0 : 0.78
             source: seg.iconName.length ? ("image://theme/" + seg.iconName) : ""
             visible: status === Image.Ready
+            scale: seg.highlighted ? 1.08 : 1.0
+            Behavior on opacity { NumberAnimation { duration: 110 } }
+            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 92
+            width: 104
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: seg.label
-            color: "white"
-            font.pixelSize: 13
-            font.bold: seg.highlighted
+            color: seg.highlighted ? "#ffffff" : Qt.rgba(1, 1, 1, 0.62)
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            font.letterSpacing: 0.6
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
     }
 }

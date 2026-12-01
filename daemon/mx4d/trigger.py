@@ -26,19 +26,21 @@ setCidReporting (function ``0x30``) parameter layout — HID++ 2.0 ``0x1B04`` /
 Solaar ``ReprogrammableKeyV4`` semantics::
 
     p0 p1  CID (big-endian)
-    p2     flags byte 1, bit layout:
-             bit0  remap to a different CID (set with valid bit)
-             bit1  divert        (route presses to HID++ notifications)
-             bit2  persist divert across power cycles
-             bit3  (reserved)
-             bit4  remap-valid   ("update bit 0")
-             bit5  divert-valid  ("update bit 1")
-             bit6  persist-valid ("update bit 2")
+    p2     flags byte 1, bit layout (each value bit is followed by its valid bit):
+             bit0  divert        (route presses to HID++ notifications)
+             bit1  divert-valid  ("update bit 0")
+             bit2  persistently-diverted
+             bit3  persistently-diverted-valid
+             bit4  raw-XY-reporting (analytics in some firmwares)
+             bit5  raw-XY-valid
     p3 p4  remap target CID (big-endian; 0 when not remapping)
-    p5     flags byte 2 (raw-XY / force-raw etc.) — left 0 here
+    p5     flags byte 2 (analytics / force-raw etc.) — left 0 here
 
-To *set* the divert bit we send the divert bit (bit1) together with its valid
-mask (bit5); to *clear* it we send the valid mask with the divert bit low.
+To *set* the divert bit we send the divert value bit (bit0) together with its
+valid bit (bit1) = 0x03; to *clear* it we send the valid bit alone = 0x02.
+Verified on an MX Master 4 over a Bolt receiver: 0x03 reads back as 0x01
+(diverted), and the previous bit1/bit5 layout sent 0x22, which un-diverts, so
+the panel was never captured.
 """
 
 from __future__ import annotations
@@ -81,10 +83,11 @@ REPROG_EVENT_DIVERTED_RAW_XY = 0x01
 # The MX Master 4 haptic "Actions Ring" panel control id.
 ACTIONS_RING_CID = 0x01A0
 
-# setCidReporting flag bits (flags byte 1).
-_FLAG_DIVERT = 1 << 1
+# setCidReporting flag bits (flags byte 1). Each value bit is followed directly
+# by its "valid" bit, so divert-on is 0x03 and divert-off is 0x02.
+_FLAG_DIVERT = 1 << 0
 _FLAG_REMAP_VALID = 1 << 4
-_FLAG_DIVERT_VALID = 1 << 5
+_FLAG_DIVERT_VALID = 1 << 1
 
 PressCallback = Callable[[int], None]
 # Called with (dx, dy) on each divertedRawXYEvent while the panel is held.
@@ -374,6 +377,7 @@ class TriggerWatcher:
     def _on_buttons_event(self, report: bytes) -> None:
         """Translate a divertedButtonsEvent into press/tap/hold/release."""
         pressed_cids = parse_pressed_cids(report)
+        logger.info("RAW BUTTONS: %s", [hex(c) for c in pressed_cids])
         now_pressed = self.cid in pressed_cids
         if now_pressed and not self._pressed:
             self._on_press()
