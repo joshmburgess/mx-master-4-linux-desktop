@@ -17,16 +17,18 @@ def test_set_cid_reporting_params_divert_on():
     params = build_set_cid_reporting_params(ACTIONS_RING_CID, divert=True)
     assert params[0] == 0x01 and params[1] == 0xA0  # CID big-endian
     flags = params[2]
-    assert flags & (1 << 1)  # divert bit set
-    assert flags & (1 << 5)  # divert-valid (update) bit set
+    assert flags & (1 << 0)  # divert bit set
+    assert flags & (1 << 1)  # divert-valid (update) bit set
+    assert flags == 0x03     # exactly divert + divert-valid
     assert params[3] == 0x00 and params[4] == 0x00  # no remap
 
 
 def test_set_cid_reporting_params_divert_off():
     params = build_set_cid_reporting_params(ACTIONS_RING_CID, divert=False)
     flags = params[2]
-    assert not (flags & (1 << 1))  # divert bit clear
-    assert flags & (1 << 5)  # but the valid bit is still set so it applies
+    assert not (flags & (1 << 0))  # divert bit clear
+    assert flags & (1 << 1)  # but the valid bit is still set so it applies
+    assert flags == 0x02     # exactly divert-valid
 
 
 def test_parse_pressed_cids():
