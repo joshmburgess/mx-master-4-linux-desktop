@@ -9,27 +9,23 @@
 #
 # Scope & safety:
 #   * SUBSYSTEM=="hidraw" only — never touches the generic hidraw permissions.
-#   * Matched to Logitech (VID 046d) only, via the parent USB device's
-#     idVendor (covers the Bolt receiver, the older Unifying receiver, and a
-#     directly-connected/Bluetooth MX Master 4).
+#   * Matched to the Logitech Bolt receiver (USB idVendor 046d, idProduct c548)
+#     and nothing else. Deliberately NOT matched by vendor id alone: a Logitech
+#     keyboard on the same vendor id would otherwise become readable by the
+#     session, which is a raw keylogging surface.
+#   * The MX Master 4 talks HID++ through one of the receiver's hidraw
+#     interfaces; the rule is keyed on the receiver, never on a node number, so
+#     it survives reboots and reconnects.
 #   * TAG+="uaccess" — logind grants the *currently-active local session user*
 #     a per-session ACL (Solaar's mechanism). This is NOT world-writable: only
 #     the user physically logged in at the seat gets access, and it is revoked
 #     on logout. No static group, no 0666.
-#
-# The hidraw node number is volatile across reboots/reconnects; this rule is
-# keyed on the vendor id, never on a node number, so it always matches.
 
 ACTION=="remove", GOTO="mx4_end"
 SUBSYSTEM!="hidraw", GOTO="mx4_end"
 
-# USB-attached Logitech receivers (Bolt / Unifying) — the idVendor lives on an
-# ancestor usb_device.
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", TAG+="uaccess"
-
-# Bluetooth-attached MX Master 4 — the Logitech vendor id surfaces in the HID
-# device's modalias / phys instead of a USB idVendor; match the HID id prefix
-# (0005 = Bluetooth bus, 046D = Logitech).
-SUBSYSTEM=="hidraw", KERNELS=="*0005:0000046D:*", TAG+="uaccess"
+# USB-attached Logitech Bolt receiver — the idVendor/idProduct live on an
+# ancestor usb_device, so ATTRS{} (not ATTR{}) is required.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c548", TAG+="uaccess"
 
 LABEL="mx4_end"
