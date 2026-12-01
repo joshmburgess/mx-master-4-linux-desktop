@@ -4,16 +4,22 @@ import QtQuick.Shapes
 // Root overlay surface. Translucent full-window; the ring is centered. Pointer
 // angle drives Radial.highlightFromAngle; release commits; Escape / outside
 // click cancels. "Radial" is the RadialController context property from C++.
+//
+// Visual language: a single soft disc behind hairline geometry, one accent
+// colour, generous spacing. No hard-edged slabs, no outlined text.
 Rectangle {
     id: root
     color: "transparent"
     focus: true
 
+    readonly property color accent: Qt.rgba(0.35, 0.65, 1.0, 1.0)
+    readonly property color surface: Qt.rgba(0.05, 0.06, 0.08, 0.55)
+
     // Geometry of the ring.
     readonly property real cx: width / 2
     readonly property real cy: height / 2
-    readonly property real innerRadius: 72
-    readonly property real outerRadius: Math.min(width, height) / 2 - 30
+    readonly property real innerRadius: 74
+    readonly property real outerRadius: Math.min(width, height) / 2 - 26
     // Dead-zone radius: pointer inside this targets the center hub.
     readonly property real deadZone: innerRadius
 
@@ -22,14 +28,15 @@ Rectangle {
     NumberAnimation on openProgress {
         running: true
         from: 0.0; to: 1.0
-        duration: 180
+        duration: 170
         easing.type: Easing.OutCubic
     }
 
-    // Soft dim backdrop so the menu reads on any wallpaper. Clicking it cancels.
+    // Barely-there dim: enough to separate the ring from a busy wallpaper
+    // without the heavy black vignette. Clicking it cancels.
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.28 * root.openProgress)
+        color: Qt.rgba(0, 0, 0, 0.12 * root.openProgress)
     }
 
     // The whole ring scales/fades in.
@@ -37,8 +44,20 @@ Rectangle {
         id: ring
         anchors.fill: parent
         opacity: root.openProgress
-        scale: 0.85 + 0.15 * root.openProgress
+        scale: 0.92 + 0.08 * root.openProgress
         transformOrigin: Item.Center
+
+        // Soft disc behind the geometry, with a hairline rim.
+        Rectangle {
+            width: (root.outerRadius + 14) * 2
+            height: width
+            radius: width / 2
+            x: root.cx - width / 2
+            y: root.cy - height / 2
+            color: root.surface
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.07)
+        }
 
         // --- segments -----------------------------------------------------
         Repeater {
@@ -54,9 +73,9 @@ Rectangle {
                 outerRadius: root.outerRadius
                 // Evenly spaced; segment 0 centered at 12 o'clock. Qt angles
                 // are 0 deg = 3 o'clock, CW positive in screen space, so we
-                // rotate by -90 and gap slightly for separation.
+                // rotate by -90 and leave a generous gap for the hairline look.
                 property real n: rep.count
-                property real gap: 3
+                property real gap: 6
                 startAngle: (-90 - (360 / n) / 2) + index * (360 / n) + gap / 2
                 sweep: (360 / n) - gap
                 label: modelData.label
@@ -68,38 +87,47 @@ Rectangle {
         // --- center hub ---------------------------------------------------
         Rectangle {
             id: hub
-            width: root.innerRadius * 2 - 12
+            width: root.innerRadius * 2 - 18
             height: width
             radius: width / 2
             x: root.cx - width / 2
             y: root.cy - height / 2
             color: Radial.centerHighlighted
-                   ? Qt.rgba(0.20, 0.55, 0.95, 0.95)
-                   : Qt.rgba(0.10, 0.11, 0.16, 0.92)
-            border.color: Qt.rgba(1, 1, 1, Radial.centerHighlighted ? 0.85 : 0.25)
-            border.width: Radial.centerHighlighted ? 2.5 : 1.0
-            Behavior on color { ColorAnimation { duration: 120 } }
+                   ? Qt.rgba(0.35, 0.65, 1.0, 0.16)
+                   : Qt.rgba(0.09, 0.10, 0.13, 0.85)
+            border.color: Radial.centerHighlighted
+                          ? Qt.rgba(0.45, 0.72, 1.0, 0.9)
+                          : Qt.rgba(1, 1, 1, 0.12)
+            border.width: Radial.centerHighlighted ? 1.5 : 1.0
+            Behavior on color { ColorAnimation { duration: 110 } }
+            Behavior on border.color { ColorAnimation { duration: 110 } }
 
             Column {
                 anchors.centerIn: parent
-                spacing: 3
+                spacing: 5
                 Image {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 44; height: 44
+                    width: 30
+                    height: 30
                     fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    opacity: Radial.centerHighlighted ? 1.0 : 0.8
                     source: Radial.centerIcon.length
                             ? ("image://theme/" + Radial.centerIcon) : ""
                     visible: status === Image.Ready
+                    Behavior on opacity { NumberAnimation { duration: 110 } }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: root.innerRadius * 2 - 24
+                    width: root.innerRadius * 2 - 30
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: Radial.centerLabel
-                    color: "white"
-                    font.pixelSize: 13
-                    font.bold: true
+                    color: Radial.centerHighlighted ? "#ffffff" : Qt.rgba(1, 1, 1, 0.72)
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0.6
+                    Behavior on color { ColorAnimation { duration: 110 } }
                 }
             }
         }
@@ -109,14 +137,13 @@ Rectangle {
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 56
+        anchors.bottomMargin: 54
         visible: Radial.flickMode
-        opacity: root.openProgress * 0.9
+        opacity: root.openProgress * 0.55
         text: "slide to aim · release to pick"
-        color: "white"
-        font.pixelSize: 13
-        style: Text.Outline
-        styleColor: Qt.rgba(0, 0, 0, 0.65)
+        color: "#ffffff"
+        font.pixelSize: 11
+        font.letterSpacing: 0.8
     }
 
     // --- pointer tracking -------------------------------------------------
